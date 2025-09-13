@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini AI Image Editor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        .loader-small {
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #3498db;
+            border-radius: 50%;
+            width: 16px;
+            height: 16px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .image-placeholder {
+            background-color: #1A202C; /* bg-gray-900 */
+            border: 2px dashed #4A5568; /* border-gray-600 */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            color: #A0AEC0; /* text-gray-400 */
+            border-radius: 0.5rem; /* rounded-lg */
+            min-height: 400px;
+            height: 100%;
+        }
+        #api-key-modal.hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white">
+
+    <!-- API Key Modal -->
+    <div id="api-key-modal" class="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50 transition-opacity duration-300">
+        <div class="bg-gray-800 p-8 rounded-xl shadow-2xl w-full max-w-md mx-4 transform transition-all duration-300 scale-95 opacity-0" id="modal-content">
+            <h2 class="text-2xl font-bold mb-4 text-cyan-400">Welcome to the AI Editor</h2>
+            <p class="text-gray-400 mb-6">Please enter your Google AI API key to begin. Your key is stored only in your browser.</p>
+            <label for="modal-api-key-input" class="block text-sm font-medium text-gray-400 mb-2">Google AI API Key</label>
+            <input type="password" id="modal-api-key-input" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-3 focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 transition-all text-white placeholder-gray-500" placeholder="Enter your API Key">
+            <div id="modal-error-area" class="text-red-400 text-sm h-5 mt-2"></div>
+            <button id="save-api-key-btn" class="w-full mt-2 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white font-bold py-3 px-4 rounded-lg shadow-lg transition-all">
+                Save and Continue
+            </button>
+        </div>
+    </div>
+
+    <div class="container mx-auto max-w-7xl w-full p-4 md:p-6">
+        <!-- Header -->
+        <header class="text-center mb-6 flex justify-between items-center">
+            <h1 class="text-2xl md:text-3xl font-bold text-cyan-400">Gemini AI Image Editor</h1>
+            <button id="change-key-btn" title="Change API Key">
+                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" class="bi bi-key-fill text-gray-400 hover:text-cyan-400 transition-colors" viewBox="0 0 16 16">
+                    <path d="M3.5 11.5a3.5 3.5 0 1 1 3.163-5H14L15.5 8 14 9.5l-1-1-1 1-1-1-1 1-1-1-1 1H6.663a3.5 3.5 0 0 1-3.163 2zM2.5 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"/>
+                </svg>
+            </button>
+        </header>
+
+        <main class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+            <!-- Controls Sidebar -->
+            <aside class="lg:col-span-4 xl:col-span-3 bg-gray-800 rounded-xl shadow-lg p-6 flex flex-col space-y-6 h-fit">
+                <div>
+                    <label for="image-upload" class="block text-lg font-semibold mb-3 text-gray-300">1. Upload Image</label>
+                    <input type="file" id="image-upload" accept="image/*" class="block w-full text-sm text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-cyan-500 file:text-white hover:file:bg-cyan-600 transition-colors cursor-pointer"/>
+                </div>
+
+                <div>
+                    <label for="prompt-input" class="block text-lg font-semibold mb-3 text-gray-300">2. Describe Your Edit</label>
+                    <div class="relative">
+                        <textarea id="prompt-input" rows="4" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-3 pr-12 focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 transition-all text-white placeholder-gray-500" placeholder="e.g., Change the background to a futuristic city..."></textarea>
+                        <button id="enhance-prompt-btn" class="absolute top-2 right-2 text-gray-400 hover:text-cyan-400 transition-colors p-1 rounded" title="Enhance prompt with AI">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 16 16">
+                                <path d="M9.405 1.05c-.413-1.4-2.397-1.4-2.81 0l-.1.34a1.464 1.464 0 0 1-2.105.872l-.31-.17c-1.283-.698-2.686.705-1.987 1.987l.169.311c.446.82.023 1.841-.872 2.105l-.34.1c-1.4.413-1.4 2.397 0 2.81l.34.1a1.464 1.464 0 0 1 .872 2.105l-.17.31c-.698 1.283.705 2.686 1.987 1.987l.311-.169a1.464 1.464 0 0 1 2.105.872l.1.34c.413 1.4 2.397 1.4 2.81 0l.1-.34a1.464 1.464 0 0 1 2.105-.872l.31.17c1.283.698 2.686-.705 1.987-1.987l-.169-.311a1.464 1.464 0 0 1 .872-2.105l.34-.1c1.4-.413 1.4-2.397 0-2.81l-.34-.1a1.464 1.464 0 0 1-.872-2.105l.17-.31c.698-1.283-.705-2.686-1.987-1.987l-.311.169a1.464 1.464 0 0 1-2.105-.872zM8 10.93a2.929 2.929 0 1 1 0-5.86 2.929 2.929 0 0 1 0 5.858z"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <h3 class="text-md font-semibold mb-3 text-gray-400">Or try a suggestion:</h3>
+                    <div class="flex flex-wrap gap-2">
+                        <button class="category-btn bg-gray-700 hover:bg-cyan-600 text-gray-300 font-medium py-2 px-4 rounded-full transition-colors text-sm" data-prompt="Add a stylish suit and tie to the person">Add Clothing</button>
+                        <button class="category-btn bg-gray-700 hover:bg-cyan-600 text-gray-300 font-medium py-2 px-4 rounded-full transition-colors text-sm" data-prompt="Change the person's hair to vibrant blue">Change Hair</button>
+                        <button class="category-btn bg-gray-700 hover:bg-cyan-600 text-gray-300 font-medium py-2 px-4 rounded-full transition-colors text-sm" data-prompt="Change the background to a beautiful tropical beach at sunset">Change Background</button>
+                        <button class="category-btn bg-gray-700 hover:bg-cyan-600 text-gray-300 font-medium py-2 px-4 rounded-full transition-colors text-sm" data-prompt="Make the image look like a watercolor painting">Apply Style</button>
+                    </div>
+                </div>
+
+                <div class="pt-4">
+                    <button id="generate-btn" class="w-full bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white font-bold py-3 px-4 rounded-lg shadow-lg transform hover:scale-105 transition-all duration-300 ease-in-out disabled:opacity-50 disabled:cursor-not-allowed">
+                        Apply AI Edit
+                    </button>
+                     <div id="message-area" class="text-red-400 text-center font-medium h-6 mt-2"></div>
+                </div>
+            </aside>
+
+            <!-- Image Preview Column -->
+            <div class="lg:col-span-8 xl:col-span-9">
+                <div id="image-display-area" class="w-full aspect-video image-placeholder relative bg-gray-800 rounded-xl">
+                     <div id="loader" class="loader absolute hidden z-10 top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"></div>
+                     <div id="image-placeholder-content" class="text-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" fill="currentColor" class="bi bi-image mx-auto text-gray-600" viewBox="0 0 16 16">
+                            <path d="M6.002 5.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z"/>
+                            <path d="M2.002 1a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2h-12zm12 1a1 1 0 0 1 1 1v6.5l-3.777-1.947a.5.5 0 0 0-.577.093l-3.71 3.71-2.66-1.772a.5.5 0 0 0-.63.062L1.002 12V3a1 1 0 0 1 1-1h12z"/>
+                        </svg>
+                        <p class="mt-4 text-lg">Your image will appear here</p>
+                    </div>
+                    <img id="main-image" class="w-full h-full object-contain rounded-xl hidden" alt="Preview">
+                </div>
+                <div id="toggle-buttons" class="flex justify-center gap-2 mt-4 hidden flex-wrap">
+                    <!-- Version buttons will be dynamically added here -->
+                </div>
+                
+                <!-- Download and Actions -->
+                <div id="action-buttons" class="flex justify-center gap-4 mt-4 hidden">
+                    <button id="download-current-btn" class="bg-green-600 hover:bg-green-500 text-white font-bold py-2 px-4 rounded-lg transition-colors flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                            <path d="M8.5 6.5a.5.5 0 0 0-1 0v3.793L6.354 9.146a.5.5 0 1 0-.708.708l2 2a.5.5 0 0 0 .708 0l2-2a.5.5 0 0 0-.708-.708L8.5 10.293V6.5z"/>
+                            <path d="M14 14V4.5L9.5 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2zM9.5 3A1.5 1.5 0 0 0 11 4.5h2V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h5.5v2z"/>
+                        </svg>
+                        <span id="download-text">Download V1</span>
+                    </button>
+                    <button id="continue-editing-btn" class="bg-yellow-600 hover:bg-yellow-500 text-white font-bold py-2 px-4 rounded-lg transition-colors flex items-center gap-2 hidden">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                            <path d="M15.502 1.94a.5.5 0 0 1 0 .706L14.459 3.69l-2-2L13.502.646a.5.5 0 0 1 .707 0l1.293 1.293zm-1.75 2.456-2-2L4.939 9.21a.5.5 0 0 0-.121.196l-.805 2.414a.25.25 0 0 0 .316.316l2.414-.805a.5.5 0 0 0 .196-.12l6.813-6.814z"/>
+                            <path fill-rule="evenodd" d="M1 13.5A1.5 1.5 0 0 0 2.5 15h11a1.5 1.5 0 0 0 1.5-1.5v-6a.5.5 0 0 0-1 0v6a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5v-11a.5.5 0 0 1 .5-.5H9a.5.5 0 0 0 0-1H2.5A1.5 1.5 0 0 0 1 2.5v11z"/>
+                        </svg>
+                        <span id="continue-text">Continue from V1</span>
+                    </button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // Modal elements
+        const apiKeyModal = document.getElementById('api-key-modal');
+        const modalContent = document.getElementById('modal-content');
+        const modalApiKeyInput = document.getElementById('modal-api-key-input');
+        const saveApiKeyBtn = document.getElementById('save-api-key-btn');
+        const modalErrorArea = document.getElementById('modal-error-area');
+        const changeKeyBtn = document.getElementById('change-key-btn');
+        
+        // Main page elements
+        const imageUpload = document.getElementById('image-upload');
+        const promptInput = document.getElementById('prompt-input');
+        const generateBtn = document.getElementById('generate-btn');
+        const imageDisplayArea = document.getElementById('image-display-area');
+        const mainImage = document.getElementById('main-image');
+        const placeholderContent = document.getElementById('image-placeholder-content');
+        const loader = document.getElementById('loader');
+        const messageArea = document.getElementById('message-area');
+        const categoryBtns = document.querySelectorAll('.category-btn');
+        const toggleButtons = document.getElementById('toggle-buttons');
+        const showOriginalBtn = document.getElementById('show-original-btn');
+        const showEditedBtn = document.getElementById('show-edited-btn');
+        const enhancePromptBtn = document.getElementById('enhance-prompt-btn');
+        const actionButtons = document.getElementById('action-buttons');
+        const downloadCurrentBtn = document.getElementById('download-current-btn');
+        const downloadText = document.getElementById('download-text');
+        const continueEditingBtn = document.getElementById('continue-editing-btn');
+        const continueText = document.getElementById('continue-text');
+
+        let apiKey = '';
+        let imageVersions = []; // Array to store all image versions
+        let currentVersionIndex = 0;
+        let originalMimeType = null;
+
+        // --- API Key Modal Logic ---
+        window.addEventListener('load', () => {
+            // Show modal with animation
+            setTimeout(() => {
+                modalContent.style.scale = '1';
+                modalContent.style.opacity = '1';
+            }, 100);
+
+            // Check for saved key in localStorage
+            const savedKey = localStorage.getItem('gemini-api-key');
+            if (savedKey) {
+                modalApiKeyInput.value = savedKey;
+            }
+        });
+
+        const showModal = () => {
+             apiKeyModal.classList.remove('hidden');
+             setTimeout(() => {
+                apiKeyModal.style.opacity = '1';
+                modalContent.style.transform = 'scale(1)';
+                modalContent.style.opacity = '1';
+            }, 10);
+        };
+        
+        const hideModal = () => {
+            modalContent.style.transform = 'scale(0.95)';
+            modalContent.style.opacity = '0';
+            apiKeyModal.style.opacity = '0';
+            setTimeout(() => {
+                apiKeyModal.classList.add('hidden');
+            }, 300);
+        };
+        
+        saveApiKeyBtn.addEventListener('click', () => {
+            const key = modalApiKeyInput.value.trim();
+            if (!key) {
+                modalErrorArea.textContent = 'API Key cannot be empty.';
+                return;
+            }
+            apiKey = key;
+            localStorage.setItem('gemini-api-key', key); // Save to local storage
+            modalErrorArea.textContent = '';
+            hideModal();
+        });
+
+        changeKeyBtn.addEventListener('click', showModal);
+
+        // Handle image upload
+        imageUpload.addEventListener('change', (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                // Reset versions and start fresh
+                imageVersions = [];
+                currentVersionIndex = 0;
+                
+                const imageDataUrl = e.target.result;
+                const parts = imageDataUrl.split(',');
+                const mimeTypePart = parts[0].match(/:(.*?);/);
+                originalMimeType = mimeTypePart ? mimeTypePart[1] : 'image/jpeg';
+                
+                // Add the original image as V1
+                imageVersions.push({
+                    dataUrl: imageDataUrl,
+                    base64Data: parts[1],
+                    prompt: "Original uploaded image"
+                });
+                
+                displayCurrentVersion();
+                updateVersionButtons();
+                actionButtons.classList.remove('hidden');
+                toggleButtons.classList.add('hidden');
+                continueEditingBtn.classList.add('hidden');
+            };
+            reader.readAsDataURL(file);
+        });
+        
+        categoryBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                promptInput.value = btn.dataset.prompt;
+            });
+        });
+        
+        // Main function to call the API
+        generateBtn.addEventListener('click', () => {
+            if (!apiKey) {
+                displayMessage("Please set your API key first.");
+                showModal();
+                return;
+            }
+            if (imageVersions.length === 0) {
+                displayMessage("Please upload an image first.");
+                return;
+            }
+            if (!promptInput.value.trim()) {
+                displayMessage("Please enter an editing prompt.");
+                return;
+            }
+            callImageAPI(promptInput.value, imageVersions[currentVersionIndex].base64Data, originalMimeType);
+        });
+
+        function displayCurrentVersion() {
+            if (imageVersions.length > 0) {
+                mainImage.src = imageVersions[currentVersionIndex].dataUrl;
+                mainImage.classList.remove('hidden');
+                placeholderContent.classList.add('hidden');
+                
+                // Update button texts
+                const versionNum = currentVersionIndex + 1;
+                downloadText.textContent = `Download V${versionNum}`;
+                continueText.textContent = `Continue from V${versionNum}`;
+            }
+        }
+
+        function updateVersionButtons() {
+            toggleButtons.innerHTML = '';
+            
+            if (imageVersions.length > 1) {
+                imageVersions.forEach((version, index) => {
+                    const button = document.createElement('button');
+                    button.textContent = `V${index + 1}`;
+                    button.className = `version-btn py-2 px-4 rounded-lg font-bold transition-colors ${
+                        index === currentVersionIndex 
+                            ? 'bg-cyan-600 hover:bg-cyan-500 text-white' 
+                            : 'bg-gray-600 hover:bg-gray-500 text-white'
+                    }`;
+                    button.title = version.prompt;
+                    button.addEventListener('click', () => selectVersion(index));
+                    toggleButtons.appendChild(button);
+                });
+                toggleButtons.classList.remove('hidden');
+            } else {
+                toggleButtons.classList.add('hidden');
+            }
+        }
+
+        function selectVersion(index) {
+            currentVersionIndex = index;
+            displayCurrentVersion();
+            updateVersionButtons();
+        }
+
+        enhancePromptBtn.addEventListener('click', async () => {
+            const currentPrompt = promptInput.value.trim();
+            if (!currentPrompt) {
+                displayMessage("Please enter a prompt first to enhance it.");
+                return;
+            }
+            
+            if (!apiKey) {
+                displayMessage("Please set your API key first.");
+                showModal();
+                return;
+            }
+
+            enhancePromptBtn.disabled = true;
+            enhancePromptBtn.innerHTML = `
+                <div class="loader-small inline-block w-4 h-4 border-2 border-gray-400 border-t-cyan-400 rounded-full animate-spin"></div>
+            `;
+
+            try {
+                const enhancedPrompt = await enhancePromptWithAI(currentPrompt);
+                promptInput.value = enhancedPrompt;
+                displayMessage("Prompt enhanced successfully!");
+            } catch (error) {
+                console.error("Error enhancing prompt:", error);
+                displayMessage("Failed to enhance prompt. Please try again.");
+            } finally {
+                enhancePromptBtn.disabled = false;
+                enhancePromptBtn.innerHTML = `
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 16 16">
+                        <path d="M9.405 1.05c-.413-1.4-2.397-1.4-2.81 0l-.1.34a1.464 1.464 0 0 1-2.105.872l-.31-.17c-1.283-.698-2.686.705-1.987 1.987l.169.311c.446.82.023 1.841-.872 2.105l-.34.1c-1.4.413-1.4 2.397 0 2.81l.34.1a1.464 1.464 0 0 1 .872 2.105l-.17.31c-.698 1.283.705 2.686 1.987 1.987l.311-.169a1.464 1.464 0 0 1 2.105.872l.1.34c.413 1.4 2.397 1.4 2.81 0l.1-.34a1.464 1.464 0 0 1 2.105-.872l.31.17c1.283.698 2.686-.705 1.987-1.987l-.169-.311a1.464 1.464 0 0 1 .872-2.105l.34-.1c1.4-.413 1.4-2.397 0-2.81l-.34-.1a1.464 1.464 0 0 1-.872-2.105l.17-.31c.698-1.283-.705-2.686-1.987-1.987l-.311.169a1.464 1.464 0 0 1-2.105-.872zM8 10.93a2.929 2.929 0 1 1 0-5.86 2.929 2.929 0 0 1 0 5.858z"/>
+                    </svg>
+                `;
+            }
+        });
+
+        downloadCurrentBtn.addEventListener('click', () => {
+            if (imageVersions.length > 0) {
+                const currentVersion = imageVersions[currentVersionIndex];
+                const versionNum = currentVersionIndex + 1;
+                downloadImage(currentVersion.dataUrl, `image-v${versionNum}.png`);
+            }
+        });
+
+        continueEditingBtn.addEventListener('click', () => {
+            // Continue editing from the currently selected version
+            if (imageVersions.length > 0) {
+                promptInput.value = '';
+                displayMessage(`Ready for further edits from V${currentVersionIndex + 1}! Enter a new prompt.`);
+            }
+        });
+
+        function displayMessage(message) {
+            messageArea.textContent = message;
+            setTimeout(() => {
+                messageArea.textContent = '';
+            }, 3000);
+        }
+
+        function downloadImage(dataUrl, filename) {
+            const link = document.createElement('a');
+            link.href = dataUrl;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        async function enhancePromptWithAI(originalPrompt) {
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
+            const payload = {
+                contents: [{
+                    parts: [{
+                        text: `You are an expert at creating detailed, creative prompts for AI image editing. Please enhance and expand the following image editing prompt to be more specific, creative, and likely to produce better results. Keep the core intent but add relevant details about style, lighting, composition, or technique that would improve the output. 
+
+Original prompt: "${originalPrompt}"
+
+Enhanced prompt:`
+                    }]
+                }],
+                generationConfig: {
+                    maxOutputTokens: 200,
+                    temperature: 0.7
+                }
+            };
+
+            const response = await fetch(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+
+            const result = await response.json();
+            const enhancedText = result?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+            
+            if (!enhancedText) {
+                throw new Error("No enhanced prompt received from AI");
+            }
+
+            return enhancedText;
+        }
+
+        async function callImageAPI(prompt, base64ImageData, mimeType) {
+            loader.classList.remove('hidden');
+            generateBtn.disabled = true;
+            generateBtn.textContent = 'Generating...';
+            
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image-preview:generateContent?key=${apiKey}`;
+            const payload = {
+                contents: [{ parts: [ { text: prompt }, { inlineData: { mimeType: mimeType, data: base64ImageData } } ] }],
+                generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
+            };
+
+            let currentDelay = 1000;
+            const maxRetries = 5;
+
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        if (response.status === 429) {
+                           await new Promise(resolve => setTimeout(resolve, currentDelay));
+                           currentDelay *= 2;
+                           continue;
+                        }
+                        const errorData = await response.json();
+                        throw new Error(`HTTP error! status: ${response.status} - ${errorData.error.message}`);
+                    }
+                    
+                    const result = await response.json();
+                    const imageDataPart = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+                    const base64Data = imageDataPart?.inlineData?.data;
+                    
+                    if (!base64Data) {
+                       throw new Error("No image data found in the API response.");
+                    }
+                    
+                    const newImageDataUrl = `data:image/png;base64,${base64Data}`;
+                    
+                    // Add the new version to our array
+                    imageVersions.push({
+                        dataUrl: newImageDataUrl,
+                        base64Data: base64Data,
+                        prompt: promptInput.value
+                    });
+                    
+                    // Switch to the newest version
+                    currentVersionIndex = imageVersions.length - 1;
+                    displayCurrentVersion();
+                    updateVersionButtons();
+                    continueEditingBtn.classList.remove('hidden');
+                    break;
+
+                } catch (error) {
+                    console.error("Error calling Gemini API:", error);
+                    displayMessage(error.message || "Failed to generate image. Try again.");
+                    if (i === maxRetries - 1) {
+                         const errorPlaceholder = `
+                            <div class="text-center p-4">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" fill="currentColor" class="bi bi-x-circle text-red-500 mx-auto" viewBox="0 0 16 16"><path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/><path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/></svg>
+                                <p class="mt-2 text-sm text-red-400">Generation Failed</p>
+                            </div>`;
+                         mainImage.classList.add('hidden');
+                         placeholderContent.innerHTML = errorPlaceholder;
+                         placeholderContent.classList.remove('hidden');
+                    }
+                }
+            }
+
+            loader.classList.add('hidden');
+            generateBtn.disabled = false;
+            generateBtn.textContent = 'Apply AI Edit';
+        }
+    </script>
+</body>
+</html>
+
